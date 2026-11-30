@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Лаунчер ${GITHUB_REF_NAME#launcher-v}" --notes "Скачайте файл для своей системы: .dmg — macOS, .exe — Windows."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Лаунчер ${GITHUB_REF_NAME#launcher-v}" --notes "Скачайте файл для своей системы: .dmg — macOS, .exe — Windows." || gh release view "$GITHUB_REF_NAME" >/dev/null  # the other system's job may create it at the same moment
           gh release upload "$GITHUB_REF_NAME" ${{ matrix.files }} --clobber
       - uses: actions/upload-artifact@v4
         with:
