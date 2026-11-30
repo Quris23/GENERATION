@@ -6,4 +6,5 @@ Launcher for the GENERATION modpack (NeoForge 1.21.1) for macOS and Windows.
 - `pack/build_pack.py` — turns the modpack instance into `manifest.json` + files for GitHub Releases
 
 Pack files: release `files` (by content hash). Current pack: `manifest.json` in the `pack` release (replaced on every pack update).
+NeoForge mirror: release `neoforge`, filled by `pack/mirror_neoforge.py` (run by `publish.sh`).
 Launcher builds: `.github/workflows/launcher.yml`, on a `launcher-v*` tag.

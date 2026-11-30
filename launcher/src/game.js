@@ -16,6 +16,9 @@ const VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifes
 const JAVA_RUNTIMES = 'https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
 const ASSETS = 'https://resources.download.minecraft.net';
 const NEOFORGE_MAVEN = 'https://maven.neoforged.net/releases/net/neoforged/neoforge';
+// our copy of NeoForge's files (pack/mirror_neoforge.py), for networks that reach maven.neoforged.net badly:
+// libraries by sha1, the installer by its file name
+const NEOFORGE_MIRROR = 'https://github.com/Quris23/GENERATION/releases/download/neoforge';
 
 const isMac = process.platform === 'darwin';
 const isWin = process.platform === 'win32';
@@ -32,7 +35,7 @@ async function fetchAll(items, onBytes, workers = 8) {
   }
   const queue = [...todo];
   await Promise.all(Array.from({ length: workers }, async () => {
-    for (let it; (it = queue.shift()); ) await download(it.url, it.dest, it.sha1, onBytes);
+    for (let it; (it = queue.shift()); ) await download(it.url, it.dest, it.sha1, onBytes, it.mirror);
   }));
 }
 
@@ -134,7 +137,8 @@ async function prefetchNeoForgeLibraries(installer, runtimeDir, progress) {
     const a = lib.downloads?.artifact;
     if (!a?.url || !a.path || !a.sha1 || seen.has(a.path)) continue; // no url: the installer takes it from its own jar
     seen.add(a.path);
-    items.push({ url: a.url, dest: path.join(runtimeDir, 'libraries', ...a.path.split('/')), sha1: a.sha1, size: a.size || 0 });
+    items.push({ url: a.url, dest: path.join(runtimeDir, 'libraries', ...a.path.split('/')), sha1: a.sha1, size: a.size || 0,
+      mirror: a.url.startsWith('https://maven.neoforged.net/') ? `${NEOFORGE_MIRROR}/${a.sha1}` : undefined });
   }
   const total = items.reduce((n, i) => n + i.size, 0) || 1;
   let done = 0;
@@ -166,7 +170,8 @@ async function installNeoForge(runtimeDir, javaBin, neoVersion, progress) {
   progress('NeoForge', 0, 1);
   const installer = path.join(runtimeDir, '.cache', `neoforge-${neoVersion}-installer.jar`);
   if (!(await exists(installer)))
-    await download(`${NEOFORGE_MAVEN}/${neoVersion}/neoforge-${neoVersion}-installer.jar`, installer);
+    await download(`${NEOFORGE_MAVEN}/${neoVersion}/neoforge-${neoVersion}-installer.jar`, installer, undefined, undefined,
+      `${NEOFORGE_MIRROR}/neoforge-${neoVersion}-installer.jar`);
   await prefetchNeoForgeLibraries(installer, runtimeDir, progress);
   const profiles = path.join(runtimeDir, 'launcher_profiles.json'); // the installer insists on this file
   if (!(await exists(profiles))) await fsp.writeFile(profiles, JSON.stringify({ profiles: {} }));

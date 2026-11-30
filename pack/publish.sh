@@ -14,5 +14,7 @@ for f in "$OUT"/blobs/*; do
   n=$(basename "$f")
   grep -qx "$n" <<<"$have" || { echo "upload $n ($(du -h "$f" | cut -f1))"; gh release upload files -R $REPO "$f"; }
 done
+# the players' fallback for maven.neoforged.net: in place before a manifest can ask for a new NeoForge
+python3 "$(dirname "$0")/mirror_neoforge.py" "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["loader"]["version"])' "$OUT/manifest.json")"
 gh release upload pack -R $REPO "$OUT/manifest.json" --clobber
 echo "pack $VERSION published"

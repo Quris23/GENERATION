@@ -35,9 +35,15 @@ async function fileMatches(p, sha1) {
 const STALL_MS = 20000;
 const ATTEMPTS = 10;
 
+// A file with a mirror changes server after this many failures in a row; a server that had to be left is asked second
+// for the files after it, so that each of them does not wait for it to fail again.
+const ATTEMPTS_PER_SERVER = 2;
+const badHosts = new Set();
+
 // download to a temp file, check sha1, then move into place. Survives stalled and dropped connections: the part
 // already on disk is kept and asked for again with a Range request (a server that ignores it means starting over).
-async function download(url, dest, sha1, onBytes) {
+async function download(url, dest, sha1, onBytes, mirror) {
+  const servers = !mirror ? [url] : badHosts.has(new URL(url).host) ? [mirror, url] : [url, mirror];
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   const tmp = dest + '.part';
   await fsp.rm(tmp, { force: true });
@@ -50,12 +56,13 @@ async function download(url, dest, sha1, onBytes) {
     let timer;
     const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), STALL_MS); };
     let out;
+    const source = servers[Math.floor((attempt - 1) / ATTEMPTS_PER_SERVER) % servers.length];
     try {
       arm();
       // a fresh query string each time: GitHub's CDN sometimes keeps serving the previous manifest for a few minutes
-      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { redirect: 'follow', cache: 'no-store', signal: ctl.signal, headers: have ? { Range: `bytes=${have}-` } : {} });
+      const res = await fetch(`${source}${source.includes('?') ? '&' : '?'}t=${Date.now()}`, { redirect: 'follow', cache: 'no-store', signal: ctl.signal, headers: have ? { Range: `bytes=${have}-` } : {} });
       if (res.status === 416) { startOver(); throw new Error('range not satisfiable'); }
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${source}`);
       if (have && res.status !== 206) startOver();   // the server sent the whole file again
       out = fs.createWriteStream(tmp, { flags: have ? 'a' : 'w' });
       for await (const chunk of res.body) {
@@ -77,9 +84,10 @@ async function download(url, dest, sha1, onBytes) {
     } catch (e) {
       clearTimeout(timer);
       if (out) await new Promise(r => out.end(r));
+      if (mirror && source === url && attempt % ATTEMPTS_PER_SERVER === 0) badHosts.add(new URL(url).host);
       if (attempt >= ATTEMPTS) {
         await fsp.rm(tmp, { force: true });
-        throw new Error(`Не удалось скачать ${path.basename(dest)} (проверьте интернет), сервер ${new URL(url).host}: ${ctl.signal.aborted ? 'соединение зависло' : reason(e)}`);
+        throw new Error(`Не удалось скачать ${path.basename(dest)} (проверьте интернет), сервер ${new URL(source).host}: ${ctl.signal.aborted ? 'соединение зависло' : reason(e)}`);
       }
       await new Promise(r => setTimeout(r, Math.min(1000 * attempt, 5000)));
     }
