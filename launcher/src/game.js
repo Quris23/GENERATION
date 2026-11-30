@@ -10,6 +10,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const AdmZip = require('adm-zip');
 const { download, sha1File, exists } = require('./pack');
+const { fetchJson } = require('./http');
 
 const VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const JAVA_RUNTIMES = 'https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
@@ -21,12 +22,6 @@ const isWin = process.platform === 'win32';
 const osName = isMac ? 'osx' : isWin ? 'windows' : 'linux';
 const javaPlatform = isMac ? (process.arch === 'arm64' ? 'mac-os-arm64' : 'mac-os')
   : isWin ? (process.arch === 'arm64' ? 'windows-arm64' : 'windows-x64') : 'linux';
-
-async function json(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`);
-  return r.json();
-}
 
 // download a list of {url, dest, sha1, size} with a few parallel workers; skip files already correct
 async function fetchAll(items, onBytes, workers = 8) {
@@ -54,7 +49,7 @@ function rulesAllow(rules) {
 
 // ---- Java ----------------------------------------------------------------------------------------------------------------
 async function installJava(runtimeDir, component, progress) {
-  const all = await json(JAVA_RUNTIMES);
+  const all = await fetchJson(JAVA_RUNTIMES);
   const entry = all[javaPlatform]?.[component]?.[0];
   if (!entry) throw new Error(`Mojang не предоставляет Java «${component}» для ${javaPlatform}`);
   const home = path.join(runtimeDir, 'java', component);
@@ -64,7 +59,7 @@ async function installJava(runtimeDir, component, progress) {
   if ((await exists(marker)) && (await fsp.readFile(marker, 'utf8')) === entry.version.name && (await exists(javaBin)))
     return javaBin;
 
-  const { files } = await json(entry.manifest.url);
+  const { files } = await fetchJson(entry.manifest.url);
   const items = [];
   const links = [];
   for (const [rel, f] of Object.entries(files)) {
@@ -92,10 +87,10 @@ async function installMinecraft(runtimeDir, mcVersion, progress) {
   let v;
   if (await exists(vjsonPath)) v = JSON.parse(await fsp.readFile(vjsonPath, 'utf8'));
   else {
-    const list = await json(VERSION_MANIFEST);
+    const list = await fetchJson(VERSION_MANIFEST);
     const meta = list.versions.find(x => x.id === mcVersion);
     if (!meta) throw new Error(`Нет версии Minecraft ${mcVersion}`);
-    v = await json(meta.url);
+    v = await fetchJson(meta.url);
     await fsp.mkdir(vdir, { recursive: true });
     await fsp.writeFile(vjsonPath, JSON.stringify(v));
   }
@@ -177,7 +172,7 @@ async function installNeoForge(runtimeDir, javaBin, neoVersion, progress) {
   if (!(await exists(profiles))) await fsp.writeFile(profiles, JSON.stringify({ profiles: {} }));
   const log = [];
   const run = flag => new Promise(resolve => {
-    const p = spawn(javaBin, ['-jar', installer, flag, runtimeDir], { cwd: path.dirname(installer) });
+    const p = spawn(javaBin, ['-Djava.net.useSystemProxies=true', '-jar', installer, flag, runtimeDir], { cwd: path.dirname(installer) });
     p.stdout.on('data', d => { log.push(String(d)); progress('NeoForge', 0, 1); });
     p.stderr.on('data', d => log.push(String(d)));
     p.on('close', code => resolve(code));

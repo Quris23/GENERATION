@@ -4,6 +4,7 @@
 // or from the TETRIS_TOKEN environment variable while developing. Without one the records are just not shown.
 const fs = require('fs');
 const path = require('path');
+const { fetch } = require('./http');
 
 const URL = 'https://api.github.com/repos/Quris23/GENERATION-tetris/contents/scores.json';
 const TOP = 3;

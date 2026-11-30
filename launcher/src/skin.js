@@ -5,6 +5,7 @@
 // skin.png / cape.png and shares them with everyone in the world.
 const fsp = require('fs/promises');
 const path = require('path');
+const { fetch } = require('./http');
 
 const CAPES_DIR = path.join(__dirname, '../renderer/capes');
 const BUILTIN_CAPES = ['ice', 'fire', 'lightning', 'nature', 'ender', 'blood', 'holy', 'aqua'];

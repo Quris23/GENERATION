@@ -12,6 +12,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
 const AdmZip = require('adm-zip');
+const { fetch, fetchJson, reason } = require('./http');
 
 const STATE = '.generation/installed.json';
 
@@ -52,7 +53,7 @@ async function download(url, dest, sha1, onBytes) {
     try {
       arm();
       // a fresh query string each time: GitHub's CDN sometimes keeps serving the previous manifest for a few minutes
-      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { redirect: 'follow', signal: ctl.signal, headers: have ? { Range: `bytes=${have}-` } : {} });
+      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { redirect: 'follow', cache: 'no-store', signal: ctl.signal, headers: have ? { Range: `bytes=${have}-` } : {} });
       if (res.status === 416) { startOver(); throw new Error('range not satisfiable'); }
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
       if (have && res.status !== 206) startOver();   // the server sent the whole file again
@@ -78,7 +79,7 @@ async function download(url, dest, sha1, onBytes) {
       if (out) await new Promise(r => out.end(r));
       if (attempt >= ATTEMPTS) {
         await fsp.rm(tmp, { force: true });
-        throw new Error(`Не удалось скачать ${path.basename(dest)} (проверьте интернет): ${ctl.signal.aborted ? 'соединение зависло' : e.message}`);
+        throw new Error(`Не удалось скачать ${path.basename(dest)} (проверьте интернет), сервер ${new URL(url).host}: ${ctl.signal.aborted ? 'соединение зависло' : reason(e)}`);
       }
       await new Promise(r => setTimeout(r, Math.min(1000 * attempt, 5000)));
     }
@@ -98,22 +99,7 @@ async function applyPin(file, set) {
   if (out !== text) await fsp.writeFile(file, out);
 }
 
-// the connection (often through a VPN) sometimes does not come up in time: retry a few times before giving up
-async function fetchManifest(url) {
-  let last;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await new Promise(r => setTimeout(r, attempt * 1500));
-    try {
-      // a fresh query string each time: GitHub's CDN sometimes keeps serving the previous manifest for a few minutes
-      const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, { redirect: 'follow', cache: 'no-store', signal: AbortSignal.timeout(30000) });
-      if (!res.ok) throw new Error(`Не удалось получить описание сборки (HTTP ${res.status})`);
-      return await res.json();
-    } catch (e) {
-      last = e;
-    }
-  }
-  throw new Error(last.cause?.code ? `${last.message} (${last.cause.code})` : last.message);
-}
+const fetchManifest = url => fetchJson(url, { fresh: true });
 
 // progress(stage, done, total) — bytes
 async function sync(gameDir, manifest, progress = () => {}) {
