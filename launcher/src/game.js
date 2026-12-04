@@ -7,13 +7,22 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const os = require('os');
-const { spawn } = require('child_process');
+const crypto = require('crypto');
+const { spawn, execFile } = require('child_process');
 const AdmZip = require('adm-zip');
 const { download, sha1File, exists } = require('./pack');
 const { fetchJson } = require('./http');
 
 const VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const JAVA_RUNTIMES = 'https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
+// Macs get Temurin instead of Mojang's Java: Mojang's 21.0.13.1 crashed in its own JIT compiler (Chunk::chop) on macOS 27
+const MAC_JAVA = {
+  component: 'java-runtime-delta',     // Mojang's name for Java 21
+  dir: 'temurin-21.0.12.1+1-jre',
+  url: 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.12.1_1.tar.gz',
+  sha256: 'dec50fc6f9fcd4fe3ae8cabf5a5fa68f6afc48841f7698e468e9aa5d54beed84',
+  size: 48144965,
+};
 const ASSETS = 'https://resources.download.minecraft.net';
 const NEOFORGE_MAVEN = 'https://maven.neoforged.net/releases/net/neoforged/neoforge';
 // our copy of NeoForge's files (pack/mirror_neoforge.py), for networks that reach maven.neoforged.net badly:
@@ -52,6 +61,7 @@ function rulesAllow(rules) {
 
 // ---- Java ----------------------------------------------------------------------------------------------------------------
 async function installJava(runtimeDir, component, progress) {
+  if (javaPlatform === 'mac-os-arm64' && component === MAC_JAVA.component) return installMacJava(runtimeDir, progress);
   const all = await fetchJson(JAVA_RUNTIMES);
   const entry = all[javaPlatform]?.[component]?.[0];
   if (!entry) throw new Error(`Mojang не предоставляет Java «${component}» для ${javaPlatform}`);
@@ -80,6 +90,29 @@ async function installJava(runtimeDir, component, progress) {
     await fsp.symlink(l.target, l.dest).catch(() => {});
   }
   await fsp.writeFile(marker, entry.version.name);
+  return javaBin;
+}
+
+async function installMacJava(runtimeDir, progress) {
+  const home = path.join(runtimeDir, 'java', MAC_JAVA.dir);
+  const marker = path.join(home, '.version');       // written last: a half-unpacked Java is unpacked again
+  const javaBin = path.join(home, 'Contents/Home/bin/java');
+  if ((await exists(marker)) && (await exists(javaBin))) return javaBin;
+
+  const archive = `${home}.tar.gz`;
+  let done = 0;
+  await download(MAC_JAVA.url, archive, null, n => progress('Java', (done += n), MAC_JAVA.size));
+  if (crypto.createHash('sha256').update(await fsp.readFile(archive)).digest('hex') !== MAC_JAVA.sha256) {
+    await fsp.rm(archive, { force: true });
+    throw new Error('Скачанная Java повреждена (не совпала контрольная сумма), попробуйте ещё раз');
+  }
+  await fsp.rm(home, { recursive: true, force: true });
+  await fsp.mkdir(home, { recursive: true });
+  // the system tar keeps the archive's symlinks and executable bits
+  await new Promise((resolve, reject) => execFile('/usr/bin/tar', ['-xzf', archive, '-C', home, '--strip-components=1'],
+    err => (err ? reject(new Error(`Не удалось распаковать Java: ${err.message}`)) : resolve())));
+  await fsp.rm(archive, { force: true });
+  await fsp.writeFile(marker, MAC_JAVA.dir);
   return javaBin;
 }
 
