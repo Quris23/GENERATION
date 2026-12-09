@@ -78,4 +78,15 @@ async function playerInfo(address, statusApi, nick) {
   }
 }
 
-module.exports = { ping, playerInfo };
+// the same mod: http://<host>:25580/top -> { players: [{ name, minutes, deaths }] }
+async function top(address, statusApi) {
+  const base = statusApi || `http://${address.split(':')[0]}:${STATUS_PORT}`;
+  try {
+    const r = await fetch(`${base}/top`, { signal: AbortSignal.timeout(4000) });
+    return r.ok ? (await r.json()).players || [] : [];
+  } catch {
+    return [];
+  }
+}
+
+module.exports = { ping, playerInfo, top };

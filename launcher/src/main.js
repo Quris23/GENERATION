@@ -197,6 +197,7 @@ ipcMain.handle('tetris:submit', async (_e, score) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
+let lastOnline = 0;
 // the pack's server, when the manifest names one: online or not, players, and this player's class and life
 ipcMain.handle('server:status', async () => {
   let manifest;
@@ -205,7 +206,11 @@ ipcMain.handle('server:status', async () => {
   const status = await server.ping(manifest.server);
   const nick = loadSettings().nickname;
   const player = status.online && nick ? await server.playerInfo(manifest.server, manifest.statusApi, nick) : null;
-  return { configured: true, address: manifest.server, ...status, player };
+  const top = status.online ? await server.top(manifest.server, manifest.statusApi) : [];
+  // a server that was up a moment ago and is not now is most likely restarting
+  if (status.online) lastOnline = Date.now();
+  const restarting = !status.online && lastOnline && Date.now() - lastOnline < 3 * 60 * 1000;
+  return { configured: true, address: manifest.server, ...status, restarting: !!restarting, player, top };
 });
 
 ipcMain.handle('app:quit', () => app.quit());

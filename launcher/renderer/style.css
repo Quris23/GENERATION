@@ -285,3 +285,8 @@ kbd {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(196, 108, 255, 0.35); border-radius: 3px; }
+
+.dot.warn { background: var(--warn, #f0b429); box-shadow: 0 0 10px var(--warn, #f0b429); }
+.top { margin-top: 10px; }
+.top ol { margin: 8px 0 0; padding-left: 22px; font-size: 13px; line-height: 1.5; }
+.top button.active { outline: 1px solid var(--accent, #f0b429); }

@@ -115,6 +115,23 @@ const LIFE = {
   new: ['Ещё не заходил на сервер', ''],
 };
 
+let topRows = [];
+let topBy = 'minutes';
+const fmtMinutes = m => `${Math.floor((m || 0) / 60)} ч ${(m || 0) % 60} мин`;
+function renderTop() {
+  const rows = [...topRows].sort((a, b) => topBy === 'minutes' ? b.minutes - a.minutes : b.deaths - a.deaths).slice(0, 10);
+  $('top-list').innerHTML = '';
+  for (const r of rows) {
+    const li = document.createElement('li');
+    li.textContent = `${r.name} — ${topBy === 'minutes' ? fmtMinutes(r.minutes) : `${r.deaths} смертей`}`;
+    $('top-list').appendChild(li);
+  }
+  $('top-time').classList.toggle('active', topBy === 'minutes');
+  $('top-deaths').classList.toggle('active', topBy === 'deaths');
+}
+$('top-time').onclick = () => { topBy = 'minutes'; renderTop(); };
+$('top-deaths').onclick = () => { topBy = 'deaths'; renderTop(); };
+
 async function refreshServer() {
   let s;
   try { s = await gen.serverStatus(); } catch { s = { configured: false }; }
@@ -125,8 +142,8 @@ async function refreshServer() {
     $('server-players').textContent = '';
     $('server-hint').textContent = 'Здесь будет его статус, онлайн и состояние вашего персонажа.';
   } else if (!s.online) {
-    dot.className = 'dot bad';
-    $('server-state').textContent = 'Оффлайн';
+    dot.className = s.restarting ? 'dot warn' : 'dot bad';
+    $('server-state').textContent = s.restarting ? 'Перезапускается' : 'Выключен';
     $('server-players').textContent = '';
     $('server-hint').textContent = s.address;
   } else {
@@ -135,6 +152,10 @@ async function refreshServer() {
     $('server-players').textContent = `${s.players} / ${s.max} игроков`;
     $('server-hint').textContent = s.address;
   }
+  topRows = s.top || [];
+  $('top').hidden = !topRows.length;
+  renderTop();
+  $('life-stats').textContent = s.player ? `${fmtMinutes(s.player.minutes)} / ${s.player.deaths ?? 0}` : '—';
   const life = s.player && LIFE[s.player.state];
   $('life-state').textContent = life ? life[0] : '—';
   $('life-state').className = life ? life[1] : '';

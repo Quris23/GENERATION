@@ -42,7 +42,12 @@
           <div class="server-line"><span id="server-dot" class="dot"></span><b id="server-state">Проверка…</b><span id="server-players" class="muted"></span></div>
         </div>
         <div class="server-line"><span class="muted">Ваш персонаж:</span><b id="life-state">—</b></div>
+        <div class="server-line"><span class="muted">Наиграно / смерти:</span><b id="life-stats">—</b></div>
         <p class="hint" id="server-hint"></p>
+        <div id="top" class="top" hidden>
+          <div class="row"><button id="top-time" class="grow">Топ по времени</button><button id="top-deaths" class="grow">Топ по смертям</button></div>
+          <ol id="top-list"></ol>
+        </div>
       </section>
 
       <section class="card player">
