@@ -205,8 +205,12 @@ ipcMain.handle('server:status', async () => {
   if (!manifest?.server) return { configured: false };
   const status = await server.ping(manifest.server);
   const nick = loadSettings().nickname;
-  const player = status.online && nick ? await server.playerInfo(manifest.server, manifest.statusApi, nick) : null;
-  const top = status.online ? await server.top(manifest.server, manifest.statusApi) : [];
+  // the statistics come with the ping; the separate status port (if the host opens one) is the fallback
+  const fromPing = !!status.stats;
+  let top = status.stats || (status.online ? await server.top(manifest.server, manifest.statusApi) : []);
+  delete status.stats;
+  const mine = top.find(r => r.name.toLowerCase() === (nick || '').toLowerCase());
+  const player = !status.online || !nick ? null : mine || (fromPing ? { class: null, state: 'new', minutes: 0, deaths: 0 } : await server.playerInfo(manifest.server, manifest.statusApi, nick));
   // a server that was up a moment ago and is not now is most likely restarting
   if (status.online) lastOnline = Date.now();
   const restarting = !status.online && lastOnline && Date.now() - lastOnline < 3 * 60 * 1000;

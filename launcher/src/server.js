@@ -29,6 +29,20 @@ const packet = (...parts) => {
   return Buffer.concat([varInt(body.length), body]);
 };
 
+// the GENERATION skins mod hides the statistics ({ players: [{ name, minutes, deaths, class, state }] }) in the insertion of an
+// empty part of the description, so the game port alone is enough
+function hiddenStats(part) {
+  if (!part || typeof part !== 'object') return null;
+  if (typeof part.insertion === 'string' && part.insertion.startsWith('{"players"')) {
+    try { return JSON.parse(part.insertion).players; } catch { return null; }
+  }
+  for (const child of part.extra || []) {
+    const found = hiddenStats(child);
+    if (found) return found;
+  }
+  return null;
+}
+
 // "host" or "host:port" -> { online, players, max, version } ; offline (or unreachable) -> { online: false }
 function ping(address, timeoutMs = 4000) {
   const [host, portStr] = address.split(':');
@@ -57,7 +71,7 @@ function ping(address, timeoutMs = 4000) {
         const strLen = readVarInt(data, pos);
         pos += strLen.size;
         const status = JSON.parse(data.subarray(pos, pos + strLen.value).toString('utf8'));
-        done({ online: true, players: status.players?.online ?? 0, max: status.players?.max ?? 0, version: status.version?.name });
+        done({ online: true, players: status.players?.online ?? 0, max: status.players?.max ?? 0, version: status.version?.name, stats: hiddenStats(status.description) });
       } catch {
         done({ online: false });
       }
