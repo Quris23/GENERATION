@@ -44,6 +44,11 @@
         <div class="server-line"><span class="muted">Ваш персонаж:</span><b id="life-state">—</b></div>
         <div class="server-line"><span class="muted">Наиграно / смерти:</span><b id="life-stats">—</b></div>
         <p class="hint" id="server-hint"></p>
+        <div class="server-line" id="server-ip" hidden>
+          <span class="muted">IP:</span><b id="server-address" class="selectable"></b>
+          <button id="copy-address" class="ghost" title="Скопировать адрес сервера">Копировать</button>
+        </div>
+        <div id="gear" class="gear" hidden></div>
         <div id="top" class="top" hidden>
           <div class="row"><button id="top-time" class="grow">Топ по времени</button><button id="top-deaths" class="grow">Топ по смертям</button></div>
           <ol id="top-list"></ol>

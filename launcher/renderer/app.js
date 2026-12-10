@@ -132,6 +132,53 @@ function renderTop() {
 $('top-time').onclick = () => { topBy = 'minutes'; renderTop(); };
 $('top-deaths').onclick = () => { topBy = 'deaths'; renderTop(); };
 
+// what the player wears on the server: the armour goes onto the model, everything else is listed with its icon
+let gearShown = '';
+async function showGear(gear) {
+  const key = JSON.stringify(gear || null);
+  if (key === gearShown) return;
+  gearShown = key;
+  const armor = gear?.armor || [null, null, null, null];
+  const groups = [
+    ['Броня и в руке', [...armor.map(p => p?.id), gear?.hand].filter(Boolean)],
+    ['Импланты', gear?.implants || []],
+    ['Curios', gear?.curios || []],
+  ].filter(([, ids]) => ids.length);
+  const box = $('gear');
+  box.hidden = !groups.length;
+  let found = { items: {}, armor: {} };
+  try {
+    found = await gen.items([...new Set(groups.flatMap(([, ids]) => ids))], armor.map(p => p?.tex).filter(Boolean));
+  } catch { gearShown = ''; }
+  box.replaceChildren(...groups.flatMap(([title, ids]) => {
+    const head = document.createElement('h3');
+    head.textContent = title;
+    const row = document.createElement('div');
+    row.className = 'gear-row';
+    row.append(...ids.map(id => {
+      const item = found.items[id] || {};
+      const slot = document.createElement('span');
+      slot.className = 'gear-slot';
+      slot.title = item.name || id;
+      if (item.icon) {
+        const img = document.createElement('img');
+        img.src = item.icon;
+        img.alt = slot.title;
+        slot.append(img);
+      } else slot.textContent = (item.name || id.split(':')[1] || id).slice(0, 2);
+      return slot;
+    }));
+    return [head, row];
+  }));
+  await preview.armor(armor.map(p => (p?.tex && found.armor[p.tex]) || null));
+}
+
+$('copy-address').onclick = async () => {
+  await gen.copy($('server-address').textContent);
+  $('copy-address').textContent = 'Скопировано';
+  setTimeout(() => ($('copy-address').textContent = 'Копировать'), 1500);
+};
+
 async function refreshServer() {
   let s;
   try { s = await gen.serverStatus(); } catch { s = { configured: false }; }
@@ -145,13 +192,15 @@ async function refreshServer() {
     dot.className = s.restarting ? 'dot warn' : 'dot bad';
     $('server-state').textContent = s.restarting ? 'Перезапускается' : 'Выключен';
     $('server-players').textContent = '';
-    $('server-hint').textContent = s.address;
+    $('server-hint').textContent = '';
   } else {
     dot.className = 'dot ok';
     $('server-state').textContent = 'Онлайн';
-    $('server-players').textContent = `${s.players} / ${s.max} игроков`;
-    $('server-hint').textContent = s.address;
+    $('server-players').textContent = `игроков: ${s.players}`;
+    $('server-hint').textContent = '';
   }
+  $('server-ip').hidden = !s.address;
+  $('server-address').textContent = s.address || '';
   topRows = s.top || [];
   $('top').hidden = !topRows.length;
   renderTop();
@@ -161,6 +210,7 @@ async function refreshServer() {
   $('life-state').className = life ? life[1] : '';
 
   const cls = s.player?.class && CLASSES[s.player.class] ? s.player.class : null;
+  if (s.online) showGear(s.player?.gear);
   if (s.player) {      // the server answered for this player: what it says is the truth
     playerClass = cls;
     if (look && CLASSES[look.cape] && look.cape !== cls) {   // a class cape that is no longer theirs

@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('gen', {
   tetrisTop: () => ipcRenderer.invoke('tetris:top'),
   tetrisSubmit: score => ipcRenderer.invoke('tetris:submit', score),
   serverStatus: () => ipcRenderer.invoke('server:status'),
+  copy: text => ipcRenderer.invoke('app:copy', text),
+  items: (ids, armor) => ipcRenderer.invoke('items:resolve', ids, armor),
   quit: () => ipcRenderer.invoke('app:quit'),
   toggleFullscreen: () => ipcRenderer.invoke('app:fullscreen'),
   minimize: () => ipcRenderer.invoke('app:minimize'),

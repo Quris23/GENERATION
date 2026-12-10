@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require('electron');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
@@ -7,6 +7,7 @@ const game = require('./game');
 const skin = require('./skin');
 const server = require('./server');
 const servers = require('./servers');
+const items = require('./items');
 const scores = require('./scores');
 
 // where the pack's current version is described (GitHub Releases, "latest" release)
@@ -218,6 +219,13 @@ ipcMain.handle('server:status', async () => {
   const restarting = !status.online && lastOnline && Date.now() - lastOnline < 3 * 60 * 1000;
   return { configured: true, address: manifest.server, ...status, restarting: !!restarting, player, top };
 });
+
+ipcMain.handle('items:resolve', (_e, ids, armor) => {
+  const { root } = loadSettings();
+  return items.resolve(path.join(root, 'game'), path.join(root, 'runtime'), ids, armor);
+});
+
+ipcMain.handle('app:copy', (_e, text) => clipboard.writeText(String(text)));
 
 ipcMain.handle('app:quit', () => app.quit());
 ipcMain.handle('app:fullscreen', () => win.setFullScreen(!win.isFullScreen()));
