@@ -6,6 +6,7 @@ const pack = require('./pack');
 const game = require('./game');
 const skin = require('./skin');
 const server = require('./server');
+const servers = require('./servers');
 const scores = require('./scores');
 
 // where the pack's current version is described (GitHub Releases, "latest" release)
@@ -140,6 +141,7 @@ ipcMain.handle('pack:play', async (_e, { launch = true } = {}) => {
     const manifest = await pack.fetchManifest(MANIFEST_URL);
     const { javaBin, versionId } = await game.prepare(s.root, manifest, progress);
     await pack.sync(path.join(s.root, 'game'), manifest, progress);
+    if (manifest.server) await servers.ensureServer(path.join(s.root, 'game'), manifest.server).catch(() => {});
     if (!launch) return { ok: true, launched: false, version: manifest.version };
     progress('Запуск', 1, 1);
     await writeIntroVolume(path.join(s.root, 'game'), s.introVolume);
