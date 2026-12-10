@@ -132,45 +132,19 @@ function renderTop() {
 $('top-time').onclick = () => { topBy = 'minutes'; renderTop(); };
 $('top-deaths').onclick = () => { topBy = 'deaths'; renderTop(); };
 
-// what the player wears on the server: the armour goes onto the model, everything else is listed with its icon
+// what the player wears on the server goes onto the model: the armour and the item in the right hand
 let gearShown = '';
 async function showGear(gear) {
   const key = JSON.stringify(gear || null);
   if (key === gearShown) return;
   gearShown = key;
   const armor = gear?.armor || [null, null, null, null];
-  const groups = [
-    ['Броня и в руке', [...armor.map(p => p?.id), gear?.hand].filter(Boolean)],
-    ['Импланты', gear?.implants || []],
-    ['Curios', gear?.curios || []],
-  ].filter(([, ids]) => ids.length);
-  const box = $('gear');
-  box.hidden = !groups.length;
   let found = { items: {}, armor: {} };
   try {
-    found = await gen.items([...new Set(groups.flatMap(([, ids]) => ids))], armor.map(p => p?.tex).filter(Boolean));
+    found = await gen.items(gear?.hand ? [gear.hand] : [], armor.map(p => p?.tex).filter(Boolean));
   } catch { gearShown = ''; }
-  box.replaceChildren(...groups.flatMap(([title, ids]) => {
-    const head = document.createElement('h3');
-    head.textContent = title;
-    const row = document.createElement('div');
-    row.className = 'gear-row';
-    row.append(...ids.map(id => {
-      const item = found.items[id] || {};
-      const slot = document.createElement('span');
-      slot.className = 'gear-slot';
-      slot.title = item.name || id;
-      if (item.icon) {
-        const img = document.createElement('img');
-        img.src = item.icon;
-        img.alt = slot.title;
-        slot.append(img);
-      } else slot.textContent = (item.name || id.split(':')[1] || id).slice(0, 2);
-      return slot;
-    }));
-    return [head, row];
-  }));
   await preview.armor(armor.map(p => (p?.tex && found.armor[p.tex]) || null));
+  await preview.hold(found.items[gear?.hand]?.icon || null);
 }
 
 $('copy-address').onclick = async () => {

@@ -291,12 +291,6 @@ kbd {
 .top ol { margin: 8px 0 0; padding-left: 22px; font-size: 13px; line-height: 1.5; }
 .top button.active { outline: 1px solid var(--accent, #f0b429); }
 
-/* what the player wears; the icons are the game's own, 16x16 (animated textures show their first frame) */
-.gear h3 { margin: 10px 0 6px; }
-.gear-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.gear-slot { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); font-size: 12px; text-transform: uppercase; }
-.gear-slot img { width: 28px; height: 28px; object-fit: cover; object-position: top; image-rendering: pixelated; }
-
 /* the server's address can be selected with the mouse as well as copied with the button */
 .selectable { user-select: text; -webkit-user-select: text; cursor: text; }
 #server-ip { gap: 8px; min-width: 0; }

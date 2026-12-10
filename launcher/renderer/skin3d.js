@@ -44,6 +44,7 @@ export function createPreview(canvas) {
 
   let voxels = [];
   let plates = [];
+  let held = null;
 
   // armour: the same little cubes as the skin's second layer, around a box a little larger than the body part. The armour
   // texture is laid out like an old 64x32 skin; layer 2 is the leggings, worn closer to the body.
@@ -144,6 +145,26 @@ export function createPreview(canvas) {
         for (const leg of [s.rightLeg, s.leftLeg]) armorPart(legs, leg, 0, 16, limb, 0.5);
       }
       if (feet) for (const leg of [s.rightLeg, s.leftLeg]) armorPart(feet, leg, 0, 16, limb, 1);
+    },
+    // the item in the right hand: its icon as a flat picture, gripped at the lower end like a tool in the game
+    async hold(icon) {
+      const img = icon ? await loadImage(icon).catch(() => null) : null;
+      if (held) { held.parent?.remove(held); held.geometry.dispose(); held.material.map.dispose(); held.material.dispose(); held = null; }
+      if (!img) return;
+      const size = Math.min(img.width, img.height);          // an animated texture is a strip: its first frame
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d').drawImage(img, 0, 0);
+      const texture = new THREE.CanvasTexture(c);
+      texture.magFilter = texture.minFilter = THREE.NearestFilter;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      held = new THREE.Mesh(new THREE.PlaneGeometry(10, 10),
+        new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+      const hand = viewer.playerObject.skin.rightArm.innerLayer;
+      // the plane stands front to back, so the blade (the icon's top right) points forward and up out of the fist
+      held.rotation.y = Math.PI / 2;
+      held.position.set(hand.position.x, hand.position.y - 2, hand.position.z + 6);
+      hand.parent.add(held);
     },
     async show({ skin, model, cape }) {
       if (skin) {

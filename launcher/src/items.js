@@ -1,10 +1,10 @@
-// Names, icons and armour textures of the items the server says a player wears, taken from the installed pack itself:
+// Icons and armour textures of what the server says a player wears, taken from the installed pack itself:
 // the mods' jars and the Minecraft client jar. Looked up once and kept for the launcher's lifetime.
 const fsp = require('fs/promises');
 const path = require('path');
 const AdmZip = require('adm-zip');
 
-const cache = new Map();     // "item ns:path" / "armor ns:name" -> { name, icon } / { layer1, layer2 }, only what was found
+const cache = new Map();     // "item ns:path" / "armor ns:name" -> { icon } / { layer1, layer2 }, only what was found
 const missed = new Set();    // looked up everywhere without luck, for this set of jars
 let jarsKey = '';
 
@@ -19,27 +19,15 @@ const json = (zip, file) => {
   try { return JSON.parse(entry.getData().toString('utf8')); } catch { return null; }
 };
 
-function lookItem(zip, langs, id, found) {      // langs: this jar's, already parsed
+function lookItem(zip, id, found) {
   const [ns, name] = split(id);
-  if (!found.name) {
-    for (const lang of ['ru_ru', 'en_us']) {
-      const key = `${ns}/${lang}`;
-      if (!langs.has(key)) langs.set(key, json(zip, `assets/${ns}/lang/${lang}.json`));
-      const words = langs.get(key);
-      const text = words && (words[`item.${ns}.${name}`] || words[`block.${ns}.${name}`]);
-      if (text) { found.name = text; break; }
-    }
+  const textures = json(zip, `assets/${ns}/models/item/${name}.json`)?.textures || {};
+  const ref = textures.layer0 || textures.layer1 || textures.particle || textures.all || textures.texture;
+  if (ref && !ref.startsWith('#')) {
+    const [tns, tpath] = split(ref);
+    found.icon = png(zip, `assets/${tns}/textures/${tpath}.png`);
   }
-  if (!found.icon) {
-    const model = json(zip, `assets/${ns}/models/item/${name}.json`);
-    const textures = model?.textures || {};
-    const ref = textures.layer0 || textures.layer1 || textures.particle || textures.all || textures.texture;
-    if (ref && !ref.startsWith('#')) {
-      const [tns, tpath] = split(ref);
-      found.icon = png(zip, `assets/${tns}/textures/${tpath}.png`);
-    }
-    found.icon ||= png(zip, `assets/${ns}/textures/item/${name}.png`);
-  }
+  found.icon ||= png(zip, `assets/${ns}/textures/item/${name}.png`);
 }
 
 function lookArmor(zip, id, found) {
@@ -56,22 +44,21 @@ async function jarList(gameDir, runtimeDir) {
   return [...client, ...await list(path.join(gameDir, 'mods'))];
 }
 
-// ids: item ids; armor: armour texture names. Returns { items: {id: {name, icon}}, armor: {tex: {layer1, layer2}} }
+// ids: item ids; armor: armour texture names. Returns { items: {id: {icon}}, armor: {tex: {layer1, layer2}} }
 async function resolve(gameDir, runtimeDir, ids = [], armor = []) {
   const jars = await jarList(gameDir, runtimeDir);
   if (jars.join() !== jarsKey) { jarsKey = jars.join(); missed.clear(); }
   const wanted = [...ids.map((id) => ({ kind: 'item', id })), ...armor.map((id) => ({ kind: 'armor', id }))]
     .filter((w) => !cache.has(`${w.kind} ${w.id}`) && !missed.has(`${w.kind} ${w.id}`))
     .map((w) => ({ ...w, found: {} }));
-  const done = (w) => (w.kind === 'item' ? w.found.name && w.found.icon : w.found.layer1 && w.found.layer2);
+  const done = (w) => (w.kind === 'item' ? w.found.icon : w.found.layer1 && w.found.layer2);
   for (const jar of jars) {
     const pending = wanted.filter((w) => !done(w));
     if (!pending.length) break;
     let zip;
     try { zip = new AdmZip(jar); } catch { continue; }
-    const langs = new Map();
     for (const w of pending) {
-      if (w.kind === 'item') lookItem(zip, langs, w.id, w.found);
+      if (w.kind === 'item') lookItem(zip, w.id, w.found);
       else lookArmor(zip, w.id, w.found);
     }
     await new Promise((r) => setImmediate(r));    // the window must keep painting while 300 jars are read
