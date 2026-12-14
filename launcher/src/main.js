@@ -100,7 +100,7 @@ ipcMain.handle('settings:get', () => ({ ...loadSettings(), totalMemoryMB: game.t
 ipcMain.handle('settings:set', async (_e, patch) => {
   const s = { ...loadSettings(), ...patch };
   await saveSettings(s);
-  return s;
+  return { ...s, totalMemoryMB: game.totalMemoryMB() };   // the renderer keeps this object, and the RAM hint needs the total
 });
 
 ipcMain.handle('folder:choose', async () => {
